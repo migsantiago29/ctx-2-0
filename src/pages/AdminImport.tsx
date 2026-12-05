@@ -108,6 +108,29 @@ async function runWithRetry<T>(
   throw new Error('Falha após múltiplas tentativas')
 }
 
+type TipoArquivo = 'areas' | 'colaboradores' | 'processos' | 'projetos' | 'metas' | 'indicadores'
+
+const ROTULO_ARQUIVO: Record<TipoArquivo, string> = {
+  areas: '01_areas',
+  colaboradores: '02_colaboradores',
+  processos: '04_processos',
+  projetos: '03_projetos_estrategicos',
+  metas: '05_metas',
+  indicadores: '06_indicadores',
+}
+
+// Reconhece o tipo de planilha pelas colunas que só ela tem (null = não dá para saber)
+function detectarTipoArquivo(headers: string[]): TipoArquivo | null {
+  const tem = (c: string) => headers.includes(c)
+  if (tem('etapas_anteriores') || tem('etapas_sucessoras')) return 'processos'
+  if (tem('titulo') || tem('responsaveis') || tem('projeto_principal')) return 'metas'
+  if (tem('meta') && (tem('alvo') || tem('ordem'))) return 'indicadores'
+  if (tem('email')) return 'colaboradores'
+  if (tem('sponsor')) return 'projetos'
+  if (tem('ordem_no_fluxo')) return 'areas'
+  return null
+}
+
 export default function AdminImport() {
   const { user } = useAuth()
 
@@ -365,6 +388,29 @@ export default function AdminImport() {
         variant: 'destructive',
       })
       return
+    }
+
+    // Confere se cada arquivo está no quadro certo antes de gravar qualquer coisa
+    // (ex.: 04_processos no quadro de Projetos transformaria cada processo num projeto)
+    const quadros: [TipoArquivo, File | null][] = [
+      ['areas', fileAreas],
+      ['colaboradores', fileColabs],
+      ['processos', fileProcs],
+      ['projetos', fileProjetos],
+      ['metas', fileMetas],
+      ['indicadores', fileIndicadores],
+    ]
+    for (const [quadro, file] of quadros) {
+      if (!file) continue
+      const detectado = detectarTipoArquivo(parseCsv(await file.text()).headers)
+      if (detectado && detectado !== quadro) {
+        toast({
+          title: 'Arquivo no quadro errado',
+          description: `"${file.name}" parece ser ${ROTULO_ARQUIVO[detectado]}, mas foi colocado no quadro ${ROTULO_ARQUIVO[quadro]}. Nada foi importado: coloque cada arquivo no quadro certo e tente de novo.`,
+          variant: 'destructive',
+        })
+        return
+      }
     }
 
     setImporting(true)

@@ -193,3 +193,18 @@ export interface FluxogramaPosicao extends RecordModel {
   x: number
   y: number
 }
+
+export type TarefaUrgencia = 'baixa' | 'media' | 'alta'
+export type TarefaStatus = 'a_fazer' | 'em_andamento' | 'concluida'
+
+export interface Tarefa extends RecordModel {
+  nome: string
+  descricao?: string
+  urgencia: TarefaUrgencia
+  prazo?: string
+  status: TarefaStatus
+  criado_por?: string
+  expand?: {
+    criado_por?: UserProfile
+  }
+}

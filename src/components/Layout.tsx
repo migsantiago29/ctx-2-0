@@ -12,6 +12,7 @@ import {
   Activity,
   Sliders,
   Download,
+  ListTodo,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useProjectPermissions } from '@/hooks/useProjectPermissions'
@@ -37,6 +38,7 @@ export default function Layout() {
     { name: 'Pulso CTX', path: '/pulso-ctx', icon: Activity },
     { name: 'Fluxograma', path: '/fluxograma', icon: Workflow },
     { name: 'Organograma', path: '/organograma', icon: Users },
+    { name: 'Tarefas', path: '/tarefas', icon: ListTodo },
   ]
   const navItems = baseNavItems
 

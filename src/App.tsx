@@ -14,6 +14,7 @@ import PulsoCTX from './pages/PulsoCTX'
 import Fluxograma from './pages/Fluxograma'
 import Organograma from './pages/Organograma'
 import AdminImport from './pages/AdminImport'
+import Tarefas from './pages/Tarefas'
 import AdminCiclos from './pages/AdminCiclos'
 import AdminExportacao from './pages/AdminExportacao'
 import RedefinirSenhaObrigatoria from './pages/RedefinirSenhaObrigatoria'
@@ -48,6 +49,7 @@ const App = () => (
               <Route path="/pulso-ctx" element={<PulsoCTX />} />
               <Route path="/fluxograma" element={<Fluxograma />} />
               <Route path="/organograma" element={<Organograma />} />
+              <Route path="/tarefas" element={<Tarefas />} />
               <Route path="/admin/ciclos" element={<AdminCiclos />} />
               <Route path="/admin/import" element={<AdminImport />} />
               <Route path="/admin/export" element={<AdminExportacao />} />

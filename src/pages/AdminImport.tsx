@@ -17,6 +17,7 @@ import { parseCsv } from '@/lib/csvParser'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import type { UserProfile, Colaborador } from '@/types/ctx'
 import { toast } from '@/hooks/use-toast'
+import { AbasVisiveisCard } from '@/components/AbasVisiveisCard'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -2455,6 +2456,9 @@ export default function AdminImport() {
           <ArrowRight className="w-4 h-4" />
         </a>
       </div>
+
+      {/* Abas visíveis para a equipe */}
+      <AbasVisiveisCard />
 
       {/* SEÇÃO 3: REDEFINIÇÃO MANUAL DE SENHAS PELO ADMIN */}
       <div className="bg-ctx-111111 border border-ctx-262626 rounded-2xl p-6 md:p-8 space-y-6 shadow-xl">

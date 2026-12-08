@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Target,
   Workflow,
@@ -13,9 +13,12 @@ import {
   Sliders,
   Download,
   ListTodo,
+  EyeOff,
+  Lock,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useProjectPermissions } from '@/hooks/useProjectPermissions'
+import { useAbasOcultas } from '@/hooks/use-abas-ocultas'
 import { NotificationBell } from './NotificationBell'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -23,6 +26,8 @@ export default function Layout() {
   const { user, logout } = useAuth()
   const { canAccessProjects } = useProjectPermissions()
   const navigate = useNavigate()
+  const location = useLocation()
+  const { isOculta, carregado: abasCarregadas } = useAbasOcultas()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const handleSignOut = () => {
@@ -40,7 +45,12 @@ export default function Layout() {
     { name: 'Organograma', path: '/organograma', icon: Users },
     { name: 'Tarefas', path: '/tarefas', icon: ListTodo },
   ]
+  // Abas ocultas pelo admin: somem do menu da equipe; o admin vê todas, com a marca "oculta".
+  // Antes de carregar a configuração, a equipe só vê o Meu Painel (evita mostrar uma aba oculta).
   const navItems = baseNavItems
+    .map((item) => ({ ...item, oculta: item.path !== '/' && isOculta(item.path) }))
+    .filter((item) => isAdmin || item.path === '/' || (abasCarregadas && !item.oculta))
+  const paginaBloqueada = !isAdmin && isOculta(location.pathname)
 
   const adminNavItems = [
     { name: 'Ciclos & Adesão', path: '/admin/ciclos', icon: Sliders },
@@ -96,6 +106,14 @@ export default function Layout() {
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <span>{item.name}</span>
+                {item.oculta && (
+                  <span
+                    title="Oculta para a equipe (só administradores veem)"
+                    className="ml-auto inline-flex items-center gap-1 text-[10px] font-semibold uppercase text-ctx-777777"
+                  >
+                    <EyeOff className="w-3 h-3" /> oculta
+                  </span>
+                )}
               </NavLink>
             )
           })}
@@ -213,6 +231,11 @@ export default function Layout() {
                     >
                       <Icon className="w-5 h-5 shrink-0" />
                       <span>{item.name}</span>
+                      {item.oculta && (
+                        <span className="ml-auto inline-flex items-center gap-1 text-[10px] font-semibold uppercase text-ctx-777777">
+                          <EyeOff className="w-3 h-3" /> oculta
+                        </span>
+                      )}
                     </NavLink>
                   )
                 })}
@@ -274,7 +297,23 @@ export default function Layout() {
       {/* MAIN CONTENT AREA */}
       <div className="flex-1 md:ml-[260px] flex flex-col min-h-screen">
         <main className="flex-1 p-4 md:p-8 max-w-7xl w-full mx-auto animate-fade-in">
-          <Outlet />
+          {paginaBloqueada ? (
+            <div className="max-w-md mx-auto mt-16 bg-ctx-111111 border border-ctx-262626 rounded-2xl p-8 text-center space-y-3">
+              <Lock className="w-8 h-8 text-ctx-brand mx-auto" />
+              <h1 className="text-lg font-bold text-ctx-fg">Aba indisponível</h1>
+              <p className="text-sm text-ctx-9ca3af">
+                Esta aba ainda não está liberada para a equipe. Fale com o administrador.
+              </p>
+              <button
+                onClick={() => navigate('/')}
+                className="mt-2 px-4 py-2 rounded-lg bg-[#FFD400] hover:bg-[#E6BF00] text-black text-sm font-bold"
+              >
+                Ir para o Meu Painel
+              </button>
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </main>
 
         {/* FOOTER (desktop only) */}

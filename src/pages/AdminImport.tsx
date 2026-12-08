@@ -17,6 +17,31 @@ import { parseCsv } from '@/lib/csvParser'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import type { UserProfile, Colaborador } from '@/types/ctx'
 import { toast } from '@/hooks/use-toast'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+
+// Meta que sai do sistema por não estar no novo 05_metas (prévia da rota de sincronização)
+interface MetaARemover {
+  id: string
+  codigo: string
+  titulo: string
+  avaliacoes: number
+  pulsos: number
+}
+
+// Códigos de meta presentes no arquivo 05_metas
+async function codigosDoArquivoDeMetas(file: File): Promise<string[]> {
+  const { rows } = parseCsv(await file.text())
+  return [...new Set(rows.map((r) => (r?.codigo ?? '').trim().toUpperCase()).filter(Boolean))]
+}
 
 interface RejectedItem {
   etapa:
@@ -147,6 +172,8 @@ export default function AdminImport() {
   const [currentStep, setCurrentStep] = useState<string>('')
   const [progressMsg, setProgressMsg] = useState<string>('')
   const [report, setReport] = useState<ValidationReport | null>(null)
+  // Metas que sairão por não estarem no novo arquivo: aguardando confirmação do admin
+  const [metasARemover, setMetasARemover] = useState<MetaARemover[] | null>(null)
 
   // Gerenciamento de redefinição manual de senha pelo Admin
   const [usersList, setUsersList] = useState<UserProfile[]>([])
@@ -376,7 +403,7 @@ export default function AdminImport() {
   }
 
   // Função principal de importação
-  const handleStartImport = async () => {
+  const handleStartImport = async (remocaoConfirmada = false) => {
     const hasEtapa1 = !!(fileAreas || fileColabs || fileProcs)
     const hasEtapa2 = !!(fileProjetos || fileMetas || fileIndicadores)
 
@@ -407,6 +434,30 @@ export default function AdminImport() {
         toast({
           title: 'Arquivo no quadro errado',
           description: `"${file.name}" parece ser ${ROTULO_ARQUIVO[detectado]}, mas foi colocado no quadro ${ROTULO_ARQUIVO[quadro]}. Nada foi importado: coloque cada arquivo no quadro certo e tente de novo.`,
+          variant: 'destructive',
+        })
+        return
+      }
+    }
+
+    // Metas: o arquivo é a verdade. Antes de importar, mostra quais metas antigas vão sair
+    if (fileMetas && !remocaoConfirmada) {
+      try {
+        const manter = await codigosDoArquivoDeMetas(fileMetas)
+        if (manter.length > 0) {
+          const previa = await pb.send<{ remover: MetaARemover[] }>(
+            '/backend/v1/ctx/metas/sincronizar',
+            { method: 'POST', body: { manter, executar: false } },
+          )
+          if (previa.remover.length > 0) {
+            setMetasARemover(previa.remover)
+            return
+          }
+        }
+      } catch (err) {
+        toast({
+          title: 'Não foi possível conferir as metas atuais',
+          description: getErrorMessage(err),
           variant: 'destructive',
         })
         return
@@ -1069,8 +1120,26 @@ export default function AdminImport() {
           }
         }
 
-        // Re-sincronizar metas
+        // Remove as metas que não estão no novo arquivo (confirmado pelo admin antes de começar)
+        setProgressMsg('Removendo metas que não estão no novo arquivo...')
+        try {
+          const manter = await codigosDoArquivoDeMetas(fileMetas)
+          if (manter.length > 0) {
+            await pb.send('/backend/v1/ctx/metas/sincronizar', {
+              method: 'POST',
+              body: { manter, executar: true },
+            })
+          }
+        } catch (err: unknown) {
+          errors.push({
+            etapa: 'Metas',
+            motivo: `Metas antigas não foram removidas: ${getErrorMessage(err)}`,
+          })
+        }
+
+        // Re-sincronizar metas (sem as removidas)
         const freshMetas = await runWithRetry(() => pb.collection('metas').getFullList())
+        metaMapByCodigo.clear()
         freshMetas.forEach((m) => {
           const cod = (m?.codigo ?? '').trim().toUpperCase()
           if (cod) metaMapByCodigo.set(cod, m.id)
@@ -1863,13 +1932,14 @@ export default function AdminImport() {
             </p>
             <p>
               Atualiza registros pelo código sem duplicar. Reimportar colaboradores ou processos não
-              desfaz vínculos de metas existentes. Indicadores de uma meta são substituídos com
+              desfaz vínculos de metas existentes. No 05_metas, o arquivo é a verdade: metas que não
+              estiverem nele são removidas (com confirmação antes). Indicadores de uma meta são substituídos com
               precisão.
             </p>
           </div>
 
           <button
-            onClick={handleStartImport}
+            onClick={() => handleStartImport()}
             disabled={
               importing ||
               (!fileAreas &&
@@ -2461,6 +2531,58 @@ export default function AdminImport() {
           </button>
         </form>
       </div>
+
+      {/* Confirmação: metas que saem por não estarem no novo 05_metas */}
+      <AlertDialog open={!!metasARemover} onOpenChange={(o) => !o && setMetasARemover(null)}>
+        <AlertDialogContent className="bg-ctx-111111 border-ctx-262626 text-ctx-fg max-w-xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {metasARemover?.length} meta(s) não estão no novo arquivo e serão removidas
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3 text-ctx-9ca3af text-sm">
+                <p>
+                  O sistema passa a usar só as metas do arquivo enviado. As metas abaixo saem do
+                  sistema, junto com as avaliações e pulsos registrados nelas. Metas que continuam
+                  no arquivo mantêm todo o histórico.
+                </p>
+                <ul className="max-h-56 overflow-y-auto rounded-lg border border-ctx-262626 divide-y divide-ctx-1f1f1f">
+                  {metasARemover?.map((m) => (
+                    <li key={m.id} className="px-3 py-2 flex items-start justify-between gap-3">
+                      <span className="text-ctx-d1d5db">
+                        <span className="font-mono font-bold text-ctx-brand mr-2">{m.codigo}</span>
+                        {m.titulo}
+                      </span>
+                      {m.avaliacoes + m.pulsos > 0 && (
+                        <span className="shrink-0 text-[11px] font-semibold text-[#F59E0B]">
+                          {m.avaliacoes} aval. · {m.pulsos} pulsos
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs">
+                  Dica: antes de confirmar, faça um backup no painel (Settings → Backups).
+                </p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="bg-transparent border-ctx-262626 text-ctx-9ca3af hover:text-ctx-fg hover:bg-ctx-1a1a1a">
+              Cancelar importação
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setMetasARemover(null)
+                handleStartImport(true)
+              }}
+              className="bg-[#FFD400] hover:bg-[#E6BF00] text-black font-bold"
+            >
+              Remover e importar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
